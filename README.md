@@ -201,7 +201,7 @@ ls /var/packages/SurveillanceVideoExtension/target/lib/ffmpeg33-for-surveillance
 
 Then test with your apps:
 - **Media Server** — play an HEVC video via DLNA
-- **Synology Photos** — open a HEVC video in the browser player
+- **Synology Photos** — check that HEVC videos get thumbnails. Photos never transcodes during playback, so browser playback still needs a browser that decodes HEVC (or an H.264 copy made by the mobile app or Image Assistant), with or without CodecPack
 - **Surveillance Station** — add an H.265 camera stream
 
 ## Project structure
