@@ -73,6 +73,8 @@ set_arch_config() {
     FF_PREFIX="$ARCH_BUILD_DIR/ffmpeg-prefix"
     SVE_SRC="$ARCH_BUILD_DIR/sve-src"
     SVE_PREFIX="$ARCH_BUILD_DIR/sve-prefix"
+    IM_SRC="$ARCH_BUILD_DIR/im-src"
+    IM_PREFIX="$ARCH_BUILD_DIR/im-prefix"
 
     # Cross-compilation setup
     if [ "$HOST_ARCH" = "$TARGET_ARCH" ]; then
@@ -423,6 +425,14 @@ fetch_sources() {
     git_clone "https://aomedia.googlesource.com/aom"               aom      v3.13.1
     git_clone "https://github.com/FFmpeg/FFmpeg.git"               ffmpeg   n7.1.3
 
+    # ImageMagick and the image libraries it links
+    git_clone "https://github.com/madler/zlib.git"                 zlib          v1.3.2
+    git_clone "https://github.com/libjpeg-turbo/libjpeg-turbo.git" libjpeg-turbo 3.2.1
+    git_clone "https://github.com/pnggroup/libpng.git"             libpng        v1.6.59
+    git_clone "https://github.com/strukturag/libde265.git"         libde265      v1.1.3
+    git_clone "https://github.com/strukturag/libheif.git"          libheif       v1.23.7
+    git_clone "https://github.com/ImageMagick/ImageMagick6.git"    imagemagick6  6.9.13-60
+
     # LAME has no git — download tarball
     if [ ! -f "$CACHE_DIR/lame-3.100.tar.gz" ]; then
         curl -fSL -o "$CACHE_DIR/lame-3.100.tar.gz" \
@@ -671,6 +681,175 @@ build_all_ffmpeg() {
     build_ffmpeg
 }
 
+# ── step 3a: build ImageMagick for thumbnails ─────────────────────────
+# The official pack ships ImageMagick in pack/usr/bin/. Without it,
+# photo thumbnails (HEIC included) were reported to fail on DSM 7.2.1.
+# The libraries go to a prefix of their own so FFmpeg never picks
+# them up.
+
+build_zlib() {
+    if [ -f "$IM_PREFIX/lib/libz.a" ]; then return; fi
+    info "Building zlib..."
+    rm -rf "$IM_SRC/zlib"
+    cp -a "$CACHE_DIR/zlib" "$IM_SRC/zlib"
+    cd "$IM_SRC/zlib"
+    ./configure --prefix="$IM_PREFIX" --static
+    make -j"$NJOBS"
+    make install
+}
+
+build_libjpeg_turbo() {
+    if [ -f "$IM_PREFIX/lib/libjpeg.a" ]; then return; fi
+    info "Building libjpeg-turbo..."
+    rm -rf "$IM_SRC/libjpeg-turbo"
+    cp -a "$CACHE_DIR/libjpeg-turbo" "$IM_SRC/libjpeg-turbo"
+    cd "$IM_SRC/libjpeg-turbo"
+    cmake -B build -G "Unix Makefiles" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$IM_PREFIX" \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DENABLE_SHARED=OFF \
+        -DENABLE_STATIC=ON \
+        -DWITH_TURBOJPEG=OFF \
+        -DWITH_TOOLS=OFF \
+        $CMAKE_CROSS_ARGS
+    cmake --build build -j"$NJOBS"
+    cmake --install build
+}
+
+build_libpng() {
+    if [ -f "$IM_PREFIX/lib/libpng.a" ]; then return; fi
+    info "Building libpng..."
+    rm -rf "$IM_SRC/libpng"
+    cp -a "$CACHE_DIR/libpng" "$IM_SRC/libpng"
+    cd "$IM_SRC/libpng"
+    ./configure \
+        --prefix="$IM_PREFIX" \
+        --enable-static --disable-shared \
+        --disable-tests --disable-tools \
+        $CONFIGURE_HOST
+    make -j"$NJOBS"
+    make install
+}
+
+build_libde265() {
+    if [ -f "$IM_PREFIX/lib/libde265.a" ]; then return; fi
+    info "Building libde265..."
+    rm -rf "$IM_SRC/libde265"
+    cp -a "$CACHE_DIR/libde265" "$IM_SRC/libde265"
+    cd "$IM_SRC/libde265"
+    # SIMD kernels beyond SSE4.1 are picked at run time, so the
+    # binary still runs on NAS CPUs without AVX2.
+    cmake -B build -G "Unix Makefiles" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$IM_PREFIX" \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DENABLE_SDL=OFF \
+        -DENABLE_DECODER=OFF \
+        -DENABLE_ENCODER=OFF \
+        $CMAKE_CROSS_ARGS
+    cmake --build build -j"$NJOBS"
+    cmake --install build
+}
+
+build_libheif() {
+    if [ -f "$IM_PREFIX/lib/libheif.a" ]; then return; fi
+    info "Building libheif..."
+    rm -rf "$IM_SRC/libheif"
+    cp -a "$CACHE_DIR/libheif" "$IM_SRC/libheif"
+    cd "$IM_SRC/libheif"
+    # Decoding only, with libde265 linked in. Codecs that are on by
+    # default are turned off so nothing from the host gets linked.
+    cmake -B build -G "Unix Makefiles" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="$IM_PREFIX" \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_PREFIX_PATH="$IM_PREFIX" \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DENABLE_PLUGIN_LOADING=OFF \
+        -DWITH_LIBDE265=ON \
+        -DWITH_X265=OFF \
+        -DWITH_X264=OFF \
+        -DWITH_OpenH264_DECODER=OFF \
+        -DWITH_AOM_DECODER=OFF \
+        -DWITH_AOM_ENCODER=OFF \
+        -DWITH_LIBSHARPYUV=OFF \
+        -DWITH_EXAMPLES=OFF \
+        -DWITH_GDK_PIXBUF=OFF \
+        -DBUILD_TESTING=OFF \
+        $CMAKE_CROSS_ARGS
+    cmake --build build -j"$NJOBS"
+    cmake --install build
+}
+
+build_imagemagick() {
+    if [ -f "$ARCH_BUILD_DIR/convert" ] && [ -f "$ARCH_BUILD_DIR/identify" ]; then
+        info "ImageMagick already built"
+        return
+    fi
+    info "Building ImageMagick..."
+    rm -rf "$IM_SRC/imagemagick6"
+    cp -a "$CACHE_DIR/imagemagick6" "$IM_SRC/imagemagick6"
+    cd "$IM_SRC/imagemagick6"
+
+    # Q8 like the official pack. Zero configuration builds the config
+    # files into the binary, as the build prefix does not exist on DSM.
+    # Every delegate that is on by default is listed so none is taken
+    # from the host.
+    PKG_CONFIG="$PKG_CONFIG --static" ./configure \
+        --prefix="$IM_PREFIX" \
+        --enable-static --disable-shared \
+        --enable-zero-configuration \
+        --disable-openmp --disable-docs \
+        --with-quantum-depth=8 \
+        --without-modules --without-magick-plus-plus \
+        --without-perl --without-x \
+        --with-zlib --with-jpeg --with-png --with-heic \
+        --without-bzlib --without-zstd --without-lzma \
+        --without-flif --without-djvu --without-jbig \
+        --without-lcms --without-openjp2 --without-lqr \
+        --without-openexr --without-tiff --without-webp \
+        --without-fontconfig --without-freetype --without-raqm \
+        --without-pango --without-raw --without-xml \
+        --without-gvc \
+        $CONFIGURE_HOST
+
+    make -j"$NJOBS" LDFLAGS="$LDFLAGS -all-static"
+
+    local tool
+    for tool in convert identify; do
+        file -b "utilities/$tool" | grep -q "static" || \
+            die "utilities/$tool is not statically linked"
+        cp "utilities/$tool" "$ARCH_BUILD_DIR/$tool"
+        $STRIP "$ARCH_BUILD_DIR/$tool"
+        chmod +x "$ARCH_BUILD_DIR/$tool"
+    done
+    info "ImageMagick built and stripped"
+}
+
+# Runs in a subshell so the pkg-config and flag overrides do not leak
+# into the other steps.
+build_all_imagemagick() (
+    setup_cross_env
+    export PATH="$FF_PREFIX/bin:$PATH"
+    # Only look at our own .pc files, never at the host ones
+    export PKG_CONFIG_LIBDIR="$IM_PREFIX/lib/pkgconfig"
+    export PKG_CONFIG_PATH=""
+    # Setting CFLAGS drops the default -O2 of autoconf and zlib
+    export CFLAGS="-O2 -I$IM_PREFIX/include"
+    export CXXFLAGS="-O2 -I$IM_PREFIX/include"
+    export LDFLAGS="-L$IM_PREFIX/lib"
+    mkdir -p "$IM_SRC" "$IM_PREFIX"
+
+    build_zlib
+    build_libjpeg_turbo
+    build_libpng
+    build_libde265
+    build_libheif
+    build_imagemagick
+)
+
 # ── step 3b: build FFmpeg 3.3 shared libs for Surveillance Station ────
 fetch_syno_toolchain() {
     SYNO_TC="$CACHE_DIR/$SYNO_TC_HOST"
@@ -762,6 +941,7 @@ build_codecpack() {
     # empty directories, so they are absent after a fresh clone.
     mkdir -p "$staging/package/pack/bin" \
              "$staging/package/pack/lib/libva" \
+             "$staging/package/pack/usr/bin" \
              "$staging/package/lib" \
              "$staging/package/usr/lib"
 
@@ -788,6 +968,15 @@ build_codecpack() {
 
     # pack/lib/ target for synoface (libva dir created above)
     ln -sf ffmpeg41 "$staging/package/pack/lib/ffmpeg41-for-synoface"
+
+    # ImageMagick in pack/usr/bin/, usr/bin/ entries symlink to it
+    # (matching official layout)
+    local tool
+    for tool in convert identify; do
+        cp "$ARCH_BUILD_DIR/$tool" "$staging/package/pack/usr/bin/$tool"
+        chmod +x "$staging/package/pack/usr/bin/$tool"
+        ln -sf "../../pack/usr/bin/$tool" "$staging/package/usr/bin/$tool"
+    done
 
     # Update pack/INFO arch
     sed -i "s/^arch=.*/arch=\"${INFO_ARCH}\"/" "$staging/package/pack/INFO"
@@ -905,6 +1094,7 @@ build_for_arch() {
     download_ame
     patch_so
     build_all_ffmpeg
+    build_all_imagemagick
     generate_icons
     build_codecpack
 

@@ -34,6 +34,17 @@ Included codecs:
 | [libaom](https://aomedia.googlesource.com/aom) | 3.13.1 | AV1 video |
 | [libvorbis](https://github.com/xiph/vorbis) | 1.3.7 | Vorbis audio |
 
+**ImageMagick built from source** — The official package installs ImageMagick's `convert` and `identify` under `pack/usr/bin/`. Without them, photo thumbnails (HEIC included) were reported to fail on DSM 7.2.1. The build script compiles ImageMagick 6 (Q8, like the official one) with the libraries below as static `convert` and `identify` binaries. Their configuration is built in, so they need no files on the NAS.
+
+| Library | Version | Format |
+|---------|---------|--------|
+| [ImageMagick 6](https://github.com/ImageMagick/ImageMagick6) | 6.9.13-60 | `convert`, `identify` |
+| [libheif](https://github.com/strukturag/libheif) | 1.23.7 | HEIC/HEIF images |
+| [libde265](https://github.com/strukturag/libde265) | 1.1.3 | HEVC decoding for HEIC |
+| [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) | 3.2.1 | JPEG images |
+| [libpng](https://github.com/pnggroup/libpng) | 1.6.59 | PNG images |
+| [zlib](https://github.com/madler/zlib) | 1.3.2 | PNG compression |
+
 **License library patch** — The build script downloads the official AME 3.1.0-3005 SPK, decrypts it (Synology uses an XChaCha20-Poly1305 encrypted archive format), extracts `libsynoame-license.so`, and patches five license-check functions to unconditionally return true.
 
 x86_64 patches (`B8 01 00 00 00 C3` = `mov eax, 1; ret` after `endbr64`):
@@ -144,7 +155,7 @@ The script will:
 2. Decrypt the encrypted SPK, extract and patch `libsynoame-license.so`, and extract additional proprietary libraries and config files
 3. On an x86_64 host, download SVE 1.0.0-0015 and extract its proprietary libraries and config files
 4. Apply the five binary patches (with MD5 verification before and after)
-5. Clone and compile all codec libraries and FFmpeg from source as a static binary
+5. Clone and compile all codec libraries and FFmpeg from source as a static binary, then the image libraries and ImageMagick as static `convert` and `identify` binaries
 6. On an x86_64 host, download the Synology DSM 7.0 toolchain and build the FFmpeg 3.3 shared libraries for Surveillance Station
 7. Package everything into two SPK files in `out/` (only the CodecPack SPK on an aarch64 host)
 
@@ -194,6 +205,9 @@ SSH into the NAS and check that HEVC is available:
 # CodecPack — should show libx265
 /var/packages/CodecPack/target/pack/bin/ffmpeg41 -encoders 2>/dev/null | grep hevc
 
+# CodecPack — should list HEIC with read support (r)
+/var/packages/CodecPack/target/usr/bin/convert -list format | grep HEIC
+
 # SVE — Surveillance Station should use the SVE libraries
 readlink /var/packages/SurveillanceStation/target/lib/ffmpeg
 ls /var/packages/SurveillanceVideoExtension/target/lib/ffmpeg33-for-surveillance/
@@ -201,7 +215,7 @@ ls /var/packages/SurveillanceVideoExtension/target/lib/ffmpeg33-for-surveillance
 
 Then test with your apps:
 - **Media Server** — play an HEVC video via DLNA
-- **Synology Photos** — check that HEVC videos get thumbnails. Photos never transcodes during playback, so browser playback still needs a browser that decodes HEVC (or an H.264 copy made by the mobile app or Image Assistant), with or without CodecPack
+- **Synology Photos** — check that HEVC videos and HEIC photos get thumbnails. Photos never transcodes during playback, so browser playback still needs a browser that decodes HEVC (or an H.264 copy made by the mobile app or Image Assistant), with or without CodecPack
 - **Surveillance Station** — add an H.265 camera stream
 
 ## Project structure
@@ -224,9 +238,9 @@ Then test with your apps:
     │   └── package/
     │       ├── activation/          # activation.conf, offline_license.json
     │       ├── bin/                 # synocodectool (stub), symlinks to pack/bin/
-    │       ├── pack/                # HAS_* markers, INFO, bin/ and lib/ with ffmpeg (placed by build)
+    │       ├── pack/                # HAS_* markers, INFO, bin/ and lib/ with ffmpeg, usr/bin/ with ImageMagick (placed by build)
     │       ├── lib/                 # symlinks to pack/lib/ (incl. synoface, libva)
-    │       ├── usr/bin/             # synoame-bin-check-license, synoame-bin-request-codec (stubs)
+    │       ├── usr/bin/             # synoame-bin-check-license, synoame-bin-request-codec (stubs), symlinks to pack/usr/bin/
     │       └── usr/lib/             # patched .so + additional libsynoame-*.so (placed by build)
     └── sve/                         # SurveillanceVideoExtension SPK sources
         ├── INFO
