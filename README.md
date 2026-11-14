@@ -224,7 +224,7 @@ Then test with your apps:
     │   └── package/
     │       ├── activation/          # activation.conf, offline_license.json
     │       ├── bin/                 # synocodectool (stub), symlinks to pack/bin/
-    │       ├── pack/                # INFO, bin/ and lib/ with ffmpeg (placed by build)
+    │       ├── pack/                # HAS_* markers, INFO, bin/ and lib/ with ffmpeg (placed by build)
     │       ├── lib/                 # symlinks to pack/lib/ (incl. synoface, libva)
     │       ├── usr/bin/             # synoame-bin-check-license, synoame-bin-request-codec (stubs)
     │       └── usr/lib/             # patched .so + additional libsynoame-*.so (placed by build)
