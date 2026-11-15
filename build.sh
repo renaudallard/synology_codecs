@@ -839,6 +839,8 @@ build_all_imagemagick() (
     # Setting CFLAGS drops the default -O2 of autoconf and zlib
     export CFLAGS="-O2 -I$IM_PREFIX/include"
     export CXXFLAGS="-O2 -I$IM_PREFIX/include"
+    # libpng runs the preprocessor on zlib.h with CPPFLAGS only
+    export CPPFLAGS="-I$IM_PREFIX/include"
     export LDFLAGS="-L$IM_PREFIX/lib"
     mkdir -p "$IM_SRC" "$IM_PREFIX"
 
