@@ -133,12 +133,12 @@ Note: openSUSE does not package `pysodium`, so it must be installed via pip.
 ### Alpine Linux
 
 ```sh
-sudo apk add build-base bash tar git curl xz cmake autoconf automake libtool \
+sudo apk add build-base bash tar gcompat git curl xz cmake autoconf automake libtool \
     pkgconf python3 py3-pip py3-msgpack libsodium-dev
 pip3 install --user --break-system-packages pysodium
 ```
 
-Note: `py3-pysodium` is not in Alpine repos, so `pysodium` must be installed via pip. `bash` and GNU `tar` are needed because `build.sh` is a bash script and BusyBox `tar` lacks `--owner`.
+Note: `py3-pysodium` is not in Alpine repos, so `pysodium` must be installed via pip. `bash` and GNU `tar` are needed because `build.sh` is a bash script and BusyBox `tar` lacks `--owner`. `gcompat` is needed because the Synology toolchain used for the SVE package is linked against glibc.
 
 ## Build
 
