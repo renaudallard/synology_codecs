@@ -113,8 +113,9 @@ check_deps() {
 
     # Check cross toolchain if cross-compiling
     if [ -n "$CROSS_PREFIX" ]; then
+        local pkg="${TARGET_ARCH//_/-}-linux-gnu"
         command -v "${CROSS_PREFIX}gcc" >/dev/null || \
-            die "Cross compiler not found. Install with: sudo apt install gcc-${TARGET_ARCH}-linux-gnu g++-${TARGET_ARCH}-linux-gnu"
+            die "Cross compiler not found. Install with: sudo apt install gcc-${pkg} g++-${pkg}"
     fi
 }
 
