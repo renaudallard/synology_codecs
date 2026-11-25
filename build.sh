@@ -943,9 +943,7 @@ build_codecpack() {
     # Recreate dirs that only hold build artifacts; git does not track
     # empty directories, so they are absent after a fresh clone.
     mkdir -p "$staging/package/pack/bin" \
-             "$staging/package/pack/lib/libva" \
              "$staging/package/pack/usr/bin" \
-             "$staging/package/lib" \
              "$staging/package/usr/lib"
 
     # Place binaries in pack/bin/ (matching official codec pack layout)
@@ -961,16 +959,6 @@ build_codecpack() {
     ln -sf ../pack/bin/ffmpeg33-for-surveillance "$staging/package/bin/ffmpeg33-for-surveillance"
     ln -sf ../pack/bin/ffmpeg33-for-audio "$staging/package/bin/ffmpeg33-for-audio"
     chmod +x "$staging/package/bin/synocodectool" "$staging/package/bin/hevc-convert"
-
-    # lib/ entries symlink to pack/lib/ (matching official layout)
-    ln -sf ../pack/lib/ffmpeg41 "$staging/package/lib/ffmpeg41"
-    ln -sf ../pack/lib/ffmpeg33-for-surveillance "$staging/package/lib/ffmpeg33-for-surveillance"
-    ln -sf ../pack/lib/ffmpeg33-for-audio "$staging/package/lib/ffmpeg33-for-audio"
-    ln -sf ../pack/lib/ffmpeg41-for-synoface "$staging/package/lib/ffmpeg41-for-synoface"
-    ln -sf ../pack/lib/libva "$staging/package/lib/libva"
-
-    # pack/lib/ target for synoface (libva dir created above)
-    ln -sf ffmpeg41 "$staging/package/pack/lib/ffmpeg41-for-synoface"
 
     # ImageMagick in pack/usr/bin/, usr/bin/ entries symlink to it
     # (matching official layout)

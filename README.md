@@ -264,8 +264,7 @@ sudo grep hevc-convert /var/log/messages
     │       ├── activation/          # activation.conf, offline_license.json
     │       ├── bin/                 # synocodectool (stub), hevc-convert, symlinks to pack/bin/
     │       ├── etc/                 # settings.conf, logrotate, syslog-ng and synocrond configs (placed by build from official AME)
-    │       ├── pack/                # HAS_* markers, INFO, bin/ with ffmpeg and ffprobe, lib/, usr/bin/ with ImageMagick (placed by build)
-    │       ├── lib/                 # symlinks to pack/lib/ (incl. synoface, libva)
+    │       ├── pack/                # HAS_* markers, INFO, bin/ with ffmpeg and ffprobe, usr/bin/ with ImageMagick (placed by build)
     │       ├── usr/bin/             # synoame-bin-check-license, synoame-bin-request-codec (stubs), symlinks to pack/usr/bin/
     │       └── usr/lib/             # patched .so + additional libsynoame-*.so (placed by build)
     └── sve/                         # SurveillanceVideoExtension SPK sources
