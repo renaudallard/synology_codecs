@@ -33,6 +33,9 @@ Included codecs:
 | [lame](https://lame.sourceforge.io) | 3.100 | MP3 audio |
 | [libaom](https://aomedia.googlesource.com/aom) | 3.13.1 | AV1 video |
 | [libvorbis](https://github.com/xiph/vorbis) | 1.3.7 | Vorbis audio |
+| [libogg](https://github.com/xiph/ogg) | 1.3.6 | Ogg container (for libvorbis) |
+
+For x86_64 targets, [nasm](https://www.nasm.us) 2.16.03 is also built from source as an assembler for the build.
 
 **ImageMagick built from source** — The official package installs ImageMagick's `convert` and `identify` under `pack/usr/bin/`. Without them, photo thumbnails (HEIC included) were reported to fail on DSM 7.2.1. The build script compiles ImageMagick 6 (Q8, like the official one) with the libraries below as static `convert` and `identify` binaries. Their configuration is built in, so they need no files on the NAS.
 
@@ -84,7 +87,7 @@ Both the original and patched checksums are verified during the build.
 
 ```sh
 sudo apt update
-sudo apt install build-essential git curl xz-utils cmake autoconf automake libtool \
+sudo apt install build-essential git curl xz-utils file cmake autoconf automake libtool \
     pkg-config python3 python3-pysodium python3-msgpack
 
 # Cross-compilation (optional):
@@ -97,19 +100,21 @@ sudo apt install gcc-x86-64-linux-gnu g++-x86-64-linux-gnu
 ### Fedora / RHEL / CentOS / Rocky / Alma
 
 ```sh
-sudo dnf groupinstall "Development Tools"
-sudo dnf install git curl xz cmake autoconf automake libtool \
+sudo dnf group install "Development Tools"
+sudo dnf install git curl xz file cmake autoconf automake libtool \
     pkg-config python3 python3-pysodium python3-msgpack
 
 # Cross-compilation (optional, Fedora only):
 sudo dnf install gcc-aarch64-linux-gnu gcc-c++-aarch64-linux-gnu
 ```
 
+Note: RHEL and its rebuilds do not package `python3-pysodium`. Enable [EPEL](https://docs.fedoraproject.org/en-US/epel/), install `libsodium` and `python3-pip` instead, then run `pip3 install --user pysodium`.
+
 ### Arch Linux / Manjaro
 
 ```sh
-sudo pacman -S base-devel git curl xz cmake autoconf automake libtool \
-    python python-pysodium python-msgpack
+sudo pacman -S base-devel git curl xz file cmake autoconf automake libtool \
+    python python-msgpack
 ```
 
 Note: `python-pysodium` is in the [AUR](https://aur.archlinux.org/packages/python-pysodium), install it with your AUR helper (e.g., `yay -S python-pysodium`).
@@ -118,19 +123,22 @@ Note: `python-pysodium` is in the [AUR](https://aur.archlinux.org/packages/pytho
 
 ```sh
 sudo zypper install -t pattern devel_basis
-sudo zypper install git curl xz cmake autoconf automake libtool \
-    pkg-config python3 python3-pysodium python3-msgpack
+sudo zypper install git curl xz file cmake autoconf automake libtool \
+    pkg-config python3 python3-pip python3-msgpack libsodium-devel
+pip3 install --user --break-system-packages pysodium
 ```
+
+Note: openSUSE does not package `pysodium`, so it must be installed via pip.
 
 ### Alpine Linux
 
 ```sh
-sudo apk add build-base git curl xz cmake autoconf automake libtool \
+sudo apk add build-base bash tar git curl xz cmake autoconf automake libtool \
     pkgconf python3 py3-pip py3-msgpack libsodium-dev
-pip3 install pysodium
+pip3 install --user --break-system-packages pysodium
 ```
 
-Note: `py3-pysodium` is not in Alpine repos, so `pysodium` must be installed via pip.
+Note: `py3-pysodium` is not in Alpine repos, so `pysodium` must be installed via pip. `bash` and GNU `tar` are needed because `build.sh` is a bash script and BusyBox `tar` lacks `--owner`.
 
 ## Build
 
@@ -152,12 +160,11 @@ cd synology_codecs
 The script will:
 
 1. Download AME 3.1.0-3005 from Synology's CDN (tries multiple mirrors automatically)
-2. Decrypt the encrypted SPK, extract and patch `libsynoame-license.so`, and extract additional proprietary libraries and config files
-3. On an x86_64 host, download SVE 1.0.0-0015 and extract its proprietary libraries and config files
-4. Apply the five binary patches (with MD5 verification before and after)
-5. Clone and compile all codec libraries and FFmpeg from source as a static binary, then the image libraries and ImageMagick as static `convert` and `identify` binaries
-6. On an x86_64 host, download the Synology DSM 7.0 toolchain and build the FFmpeg 3.3 shared libraries for Surveillance Station
-7. Package everything into two SPK files in `out/` (only the CodecPack SPK on an aarch64 host)
+2. Decrypt the encrypted SPK, extract `libsynoame-license.so` (MD5 verified) and the other proprietary libraries and config files
+3. Apply the five binary patches to `libsynoame-license.so` (MD5 verified again)
+4. Clone and compile all codec libraries and FFmpeg from source as a static binary, then the image libraries and ImageMagick as static `convert` and `identify` binaries
+5. Package the CodecPack SPK in `out/`
+6. On an x86_64 host only: download SVE 1.0.0-0015 and extract its proprietary libraries and config files, download the Synology DSM 7.0 toolchain, build the FFmpeg 3.3 shared libraries for Surveillance Station and package the SVE SPK in `out/`
 
 Source repos and downloads are cached in `build/cache/` so subsequent builds are fast. Per-architecture build artifacts are kept in separate directories (`build/x86_64/`, `build/aarch64/`).
 
@@ -245,8 +252,8 @@ sudo grep hevc-convert /var/log/messages
     ├── codecpack/                   # CodecPack SPK sources
     │   ├── INFO                     # Package metadata (arch set at build time)
     │   ├── conf/
-    │   │   ├── privilege            # Run-as config (scripts run as root, SUID stubs)
-    │   │   └── resource             # Package resource config
+    │   │   ├── privilege            # Run-as config (scripts run as the package user)
+    │   │   └── resource             # Package resource config (empty)
     │   ├── scripts/
     │   │   ├── common               # Shared variables and SetPackStatus helper
     │   │   ├── postinst             # Copies activation files, sets pack status
@@ -256,18 +263,19 @@ sudo grep hevc-convert /var/log/messages
     │   └── package/
     │       ├── activation/          # activation.conf, offline_license.json
     │       ├── bin/                 # synocodectool (stub), hevc-convert, symlinks to pack/bin/
-    │       ├── pack/                # HAS_* markers, INFO, bin/ and lib/ with ffmpeg, usr/bin/ with ImageMagick (placed by build)
+    │       ├── etc/                 # settings.conf, logrotate, syslog-ng and synocrond configs (placed by build from official AME)
+    │       ├── pack/                # HAS_* markers, INFO, bin/ with ffmpeg and ffprobe, lib/, usr/bin/ with ImageMagick (placed by build)
     │       ├── lib/                 # symlinks to pack/lib/ (incl. synoface, libva)
     │       ├── usr/bin/             # synoame-bin-check-license, synoame-bin-request-codec (stubs), symlinks to pack/usr/bin/
     │       └── usr/lib/             # patched .so + additional libsynoame-*.so (placed by build)
     └── sve/                         # SurveillanceVideoExtension SPK sources
         ├── INFO
         ├── conf/
-        │   ├── privilege            # Run-as config (scripts run as root)
-        │   └── resource             # Package resource config
+        │   ├── privilege            # Run-as config (scripts run as the package user)
+        │   └── resource             # Package resource config (empty)
         ├── scripts/
         │   ├── common               # Shared variables and SetPackStatus helper
-        │   ├── pkg_activation       # Codec activation (sources synocodectool stub)
+        │   ├── pkg_activation       # Codec activation (calls the synocodectool stub)
         │   ├── preinst              # Sources pkg_activation for codec activation
         │   ├── postinst             # Sets pack status to up_to_date
         │   ├── preupgrade           # Sources pkg_activation for codec activation
@@ -277,6 +285,7 @@ sudo grep hevc-convert /var/log/messages
         │   └── ...
         └── package/
             ├── bin/                 # synocodectool (stub)
+            ├── etc/                 # settings.conf, logrotate and syslog-ng configs (placed by build from official SVE)
             ├── pack/                # HAS_H264 marker, INFO, FFmpeg 3.3 libraries (placed by build)
             ├── lib/                 # symlink to pack/lib/ffmpeg33-for-surveillance
             └── usr/lib/             # libsynosvsext-*.so (placed by build from official SVE)
@@ -300,7 +309,7 @@ Building locally from source avoids both issues. The build script automates the 
 - Both packages run all scripts as the `package` user (no root privileges required), allowing installation on unmodified DSM 7.x without Synology code-signing
 - The aarch64 SPK covers all ARM64 Synology platforms (rtd1296, rtd1619b, armada37xx) — the `libsynoame-license.so` is identical across all three
 - The SPK decryption keys are public knowledge, extracted from `libsynocodesign.so` by the [SynoXtract](https://github.com/prt1999/SynoXtract) and [synodecrypt](https://github.com/synacktiv/synodecrypt) projects
-- FFmpeg and all codec libraries are compiled from source — the only pre-built third-party binary used is Synology's GPL toolchain for the SVE libraries
+- FFmpeg, ImageMagick and all their libraries are compiled from source. The only pre-built binaries come from Synology: the GPL toolchain used for the SVE libraries and the proprietary files taken from the official SPKs
 
 ## License
 
