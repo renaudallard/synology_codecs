@@ -959,7 +959,7 @@ build_codecpack() {
     ln -sf ../pack/bin/ffprobe "$staging/package/bin/ffprobe"
     ln -sf ../pack/bin/ffmpeg33-for-surveillance "$staging/package/bin/ffmpeg33-for-surveillance"
     ln -sf ../pack/bin/ffmpeg33-for-audio "$staging/package/bin/ffmpeg33-for-audio"
-    chmod +x "$staging/package/bin/synocodectool"
+    chmod +x "$staging/package/bin/synocodectool" "$staging/package/bin/hevc-convert"
 
     # lib/ entries symlink to pack/lib/ (matching official layout)
     ln -sf ../pack/lib/ffmpeg41 "$staging/package/lib/ffmpeg41"

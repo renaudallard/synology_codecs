@@ -10,7 +10,7 @@ Synology silently removed HEVC/AVC decoding and encoding from AME 4.0. The offic
 
 | SPK file | Replaces | What it covers |
 |----------|----------|----------------|
-| `CodecPack-{arch}-99.0.0-9999.spk` | Advanced Media Extensions | Media Server, Synology Photos (thumbnails), Video Station, CLI transcoding |
+| `CodecPack-{arch}-99.0.0-9999.spk` | Advanced Media Extensions | Media Server, Synology Photos (thumbnails, optional H.264 copies of HEVC videos), Video Station, CLI transcoding |
 | `SurveillanceVideoExtension-{arch}-99.0.0-9999.spk` | Surveillance Video Extension | Surveillance Station H.265 camera streams |
 
 Both packages are built for **x86_64** (Intel/AMD) and **aarch64** (ARM64: rtd1296, rtd1619b, armada37xx).
@@ -215,8 +215,26 @@ ls /var/packages/SurveillanceVideoExtension/target/lib/ffmpeg33-for-surveillance
 
 Then test with your apps:
 - **Media Server** — play an HEVC video via DLNA
-- **Synology Photos** — check that HEVC videos and HEIC photos get thumbnails. Photos never transcodes during playback, so browser playback still needs a browser that decodes HEVC (or an H.264 copy made by the mobile app or Image Assistant), with or without CodecPack
+- **Synology Photos** — check that HEVC videos and HEIC photos get thumbnails. Photos never transcodes during playback, so browser playback of HEVC videos needs a browser that decodes HEVC or an H.264 copy (made by the mobile app, Image Assistant, or the optional job below)
 - **Surveillance Station** — add an H.265 camera stream
+
+## HEVC videos in Synology Photos
+
+DSM makes an H.264 copy (`SYNOPHOTO_FILM_M.mp4`) of the videos it indexes for Photos, so browsers that cannot decode a video can still play it. For HEVC videos that are not Live Photos it skips the copy on purpose and writes `SYNOPHOTO_FILM.fail` instead, with or without a codec pack. The Photos web player then plays those videos only in browsers that decode HEVC.
+
+CodecPack includes an optional script, `bin/hevc-convert`, that gets these copies made anyway. For each video under `/volume*/photo` and `/volume*/homes/*/Photos` that has a `SYNOPHOTO_FILM.fail` and an HEVC codec, it blanks the codec in the video's `SYNOINDEX_MEDIA_INFO` cache, queues the video again with DSM's `synomkflv -a` and restores the cache once DSM is done. DSM's own `synoflvconv` then converts the video with CodecPack's ffmpeg and registers the copy with Photos, whose player uses it instead of the original. The script never modifies or deletes videos, and tries each video once (again only if the file changes).
+
+Nothing runs it by default, since DSM only lets Synology packages schedule jobs. To run it daily, create a task in **Control Panel > Task Scheduler > Create > Scheduled Task > User-defined script** with user `root`, a daily schedule and this command:
+
+```sh
+/var/packages/CodecPack/target/bin/hevc-convert
+```
+
+Disable or delete the task to stop it. The script does not depend on the rest of this package version, so with an older CodecPack build installed you can also run `src/codecpack/package/bin/hevc-convert` from a checkout of this repository, as root. DSM chooses the conversion settings (H.264 1280x720 at 15 fps in testing on DSM 7.4.1) and encodes in software, so expect it to take a while per video on low-end models. Each result is logged:
+
+```sh
+sudo grep hevc-convert /var/log/messages
+```
 
 ## Project structure
 
@@ -237,7 +255,7 @@ Then test with your apps:
     │   │   └── ...                  # Other lifecycle scripts (exit 0)
     │   └── package/
     │       ├── activation/          # activation.conf, offline_license.json
-    │       ├── bin/                 # synocodectool (stub), symlinks to pack/bin/
+    │       ├── bin/                 # synocodectool (stub), hevc-convert, symlinks to pack/bin/
     │       ├── pack/                # HAS_* markers, INFO, bin/ and lib/ with ffmpeg, usr/bin/ with ImageMagick (placed by build)
     │       ├── lib/                 # symlinks to pack/lib/ (incl. synoface, libva)
     │       ├── usr/bin/             # synoame-bin-check-license, synoame-bin-request-codec (stubs), symlinks to pack/usr/bin/
