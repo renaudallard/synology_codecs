@@ -5,45 +5,25 @@
 # synoflvconv writes SYNOPHOTO_FILM.fail instead of an H.264 copy for every
 # HEVC video that is not a Live Photo, based on the codec it reads from the
 # SYNOINDEX_MEDIA_INFO cache of synomediaparserd. For each such video this
-# script blanks the codec in that cache, queues the video again with
-# synomkflv and restores the cache once synoflvconv is done with it.
+# script blanks the codec in that cache and queues the video again with
+# synomkflv. synomediaparserd keeps the edited cache until the video
+# changes, so each video is queued once.
 #
-# Meant to be run as root, daily, from a DSM Task Scheduler task.
+# Meant to be run as root from a DSM Task Scheduler task.
 
-VAR=/var/packages/CodecPack/var/hevc-convert
-START_WAIT=3600		# seconds for synomkflvd to pick a video up
-CONV_WAIT=43200		# seconds for synoflvconv to convert it
 TAG=hevc-convert
-
-mkdir -p "$VAR" || exit 1
-
-exec 9> "$VAR/lock"
-flock -n 9 || exit 0
 
 # DSM only keeps warn and above in /var/log/messages.
 log() {
 	logger -p user.warning -t "$TAG" "$*"
 }
 
-# Put the original cache back, unless something else rewrote it meanwhile.
-restore() {
-	[ -s "$VAR/current" ] || return 0
-	cache=$(cat "$VAR/current")
-	if cmp -s "$VAR/blank" "$cache"; then
-		cat "$VAR/orig" > "$cache" || log "cannot restore $cache"
-	fi
-	: > "$VAR/current"
-}
-
-trap restore EXIT
+tmp=$(mktemp) || exit 1
+trap 'rm -f "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 
-restore			# left over from an interrupted run
-touch "$VAR/done" || exit 1
-
 find /volume*/photo /volume*/homes/*/Photos -type f \
-    -path '*/@eaDir/*/SYNOPHOTO_FILM.fail' 2> /dev/null > "$VAR/list"
-
+    -path '*/@eaDir/*/SYNOPHOTO_FILM.fail' 2> /dev/null |
 while IFS= read -r fail; do
 	ea=${fail%/SYNOPHOTO_FILM.fail}
 	dir=${ea%/@eaDir/*}
@@ -55,51 +35,19 @@ while IFS= read -r fail; do
 	video=$dir/${ea##*/}
 	cache=$ea/SYNOINDEX_MEDIA_INFO
 	[ -f "$video" ] && [ -f "$cache" ] || continue
-
-	# One attempt per video, again only if the video changes.
-	key="$(stat -c %Y "$video") $video"
-	grep -qxF "$key" "$VAR/done" && continue
 	[ "$(grep -o ' 4 hevc ' "$cache" | wc -l)" -eq 1 ] || continue
 
-	cp "$cache" "$VAR/orig" || continue
-	sed 's/ 4 hevc / 0  /' "$VAR/orig" > "$VAR/blank" || continue
-	printf '%s\n' "$key" >> "$VAR/done"
-	before=$(stat -c %y "$fail")
-	printf '%s\n' "$cache" > "$VAR/current"
-	if ! cat "$VAR/blank" > "$cache"; then
-		restore
+	# Rewrite in place, so the cache keeps its owner and mode.
+	cp "$cache" "$tmp" || continue
+	if ! sed 's/ 4 hevc / 0  /' "$tmp" > "$cache"; then
+		cat "$tmp" > "$cache"
+		log "cannot edit $cache"
 		continue
 	fi
-	if ! /usr/syno/bin/synomkflv -a "$video" < /dev/null > /dev/null 2>&1; then
-		restore
-		log "cannot queue $video"
-		continue
-	fi
-
-	# synoflvconv removes FILM.fail when it starts, then writes either
-	# FILM_M.mp4 or a new FILM.fail.
-	waited=0
-	while [ -e "$fail" ] && [ ! -e "$ea/SYNOPHOTO_FILM_M.mp4" ] &&
-	    [ "$(stat -c %y "$fail" 2> /dev/null)" = "$before" ]; do
-		if [ $waited -ge $START_WAIT ]; then
-			break
-		fi
-		sleep 10
-		waited=$((waited + 10))
-	done
-	waited=0
-	while [ ! -e "$fail" ] && [ ! -e "$ea/SYNOPHOTO_FILM_M.mp4" ]; do
-		if [ $waited -ge $CONV_WAIT ]; then
-			break
-		fi
-		sleep 10
-		waited=$((waited + 10))
-	done
-	restore
-
-	if [ -e "$ea/SYNOPHOTO_FILM_M.mp4" ]; then
-		log "converted $video"
+	if /usr/syno/bin/synomkflv -a "$video" < /dev/null > /dev/null 2>&1; then
+		log "queued $video"
 	else
-		log "not converted $video"
+		cat "$tmp" > "$cache"
+		log "cannot queue $video"
 	fi
-done < "$VAR/list"
+done

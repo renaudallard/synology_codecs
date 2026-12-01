@@ -229,15 +229,15 @@ Then test with your apps:
 
 DSM makes an H.264 copy (`SYNOPHOTO_FILM_M.mp4`) of the videos it indexes for Photos, so browsers that cannot decode a video can still play it. For HEVC videos that are not Live Photos it skips the copy on purpose and writes `SYNOPHOTO_FILM.fail` instead, with or without a codec pack. The Photos web player then plays those videos only in browsers that decode HEVC.
 
-CodecPack includes an optional script, `bin/hevc-convert`, that gets these copies made anyway. For each video under `/volume*/photo` and `/volume*/homes/*/Photos` that has a `SYNOPHOTO_FILM.fail` and an HEVC codec, it blanks the codec in the video's `SYNOINDEX_MEDIA_INFO` cache, queues the video again with DSM's `synomkflv -a` and restores the cache once DSM is done. DSM's own `synoflvconv` then converts the video with CodecPack's ffmpeg and registers the copy with Photos, whose player uses it instead of the original. The script never modifies or deletes videos, and tries each video once (again only if the file changes).
+CodecPack includes an optional script, `bin/hevc-convert`, that gets these copies made anyway. For each video under `/volume*/photo` and `/volume*/homes/*/Photos` that has a `SYNOPHOTO_FILM.fail` and an HEVC codec, it blanks the codec in the video's `SYNOINDEX_MEDIA_INFO` cache and queues the video again with DSM's `synomkflv -a`. DSM's own `synoflvconv` then converts the video with CodecPack's ffmpeg and registers the copy with Photos, whose player uses it instead of the original. The script never modifies or deletes videos. DSM keeps the edited cache until the video changes, so each video is queued once (again only if the file changes), and other DSM services that read this cache then see no codec for it.
 
-Nothing runs it by default, since DSM only lets Synology packages schedule jobs. To run it daily, create a task in **Control Panel > Task Scheduler > Create > Scheduled Task > User-defined script** with user `root`, a daily schedule and this command:
+Nothing runs it by default, since DSM only lets Synology packages schedule jobs. To run it, create a task in **Control Panel > Task Scheduler > Create > Scheduled Task > User-defined script** with user `root`, a daily schedule (or hourly, to get copies of new videos sooner) and this command:
 
 ```sh
 /var/packages/CodecPack/target/bin/hevc-convert
 ```
 
-Disable or delete the task to stop it. The script does not depend on the rest of this package version, so with an older CodecPack build installed you can also run `src/codecpack/package/bin/hevc-convert` from a checkout of this repository, as root. DSM chooses the conversion settings (H.264 1280x720 at 15 fps in testing on DSM 7.4.1) and encodes in software, so expect it to take a while per video on low-end models. Each result is logged:
+Disable or delete the task to stop it. The script does not depend on the rest of this package version, so with an older CodecPack build installed you can also run `src/codecpack/package/bin/hevc-convert` from a checkout of this repository, as root. The script only queues the videos and returns. DSM converts them in the background, with its own settings (H.264 1280x720 at 15 fps in testing on DSM 7.4.1) and in software, so expect it to take a while per video on low-end models. Each queued video is logged:
 
 ```sh
 sudo grep hevc-convert /var/log/messages
