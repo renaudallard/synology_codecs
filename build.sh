@@ -1008,6 +1008,7 @@ build_codecpack() {
 
     local spk_name="${CP_PKG}-${SPK_ARCH}-${PKG_VER}.spk"
     (cd "$staging" && tar cpf "$OUT_DIR/$spk_name" --owner=root --group=root \
+        --mode=u+rwX,go+rX,go-w \
         package.tgz INFO PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG scripts conf)
     info "Built: $OUT_DIR/$spk_name"
 }
@@ -1071,6 +1072,7 @@ build_sve() {
 
     local spk_name="${SVE_PKG}-${SPK_ARCH}-${PKG_VER}.spk"
     (cd "$staging" && tar cpf "$OUT_DIR/$spk_name" --owner=root --group=root \
+        --mode=u+rwX,go+rX,go-w \
         package.tgz INFO PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG scripts conf)
     info "Built: $OUT_DIR/$spk_name"
 }
