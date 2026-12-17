@@ -138,7 +138,7 @@ sudo apk add build-base bash tar gcompat git curl xz cmake autoconf automake lib
 pip3 install --user --break-system-packages pysodium
 ```
 
-Note: `py3-pysodium` is not in Alpine repos, so `pysodium` must be installed via pip. `bash` and GNU `tar` are needed because `build.sh` is a bash script and BusyBox `tar` lacks `--owner`. `gcompat` is needed because the Synology toolchain used for the SVE package is linked against glibc.
+Note: `py3-pysodium` is not in Alpine repos, so `pysodium` must be installed via pip. `bash` and GNU `tar` are needed because `build.sh` is a bash script and BusyBox `tar` lacks `--owner` and `--mode`. `gcompat` is needed because the Synology toolchain used for the SVE package is linked against glibc.
 
 ## Build
 

@@ -988,7 +988,9 @@ build_codecpack() {
     chmod +x "$staging/package/usr/bin/synoame-bin-check-license"
     chmod +x "$staging/package/usr/bin/synoame-bin-request-codec"
 
-    tar czf "$staging/package.tgz" -C "$staging/package" .
+    # Package Center keeps these modes; do not inherit the build umask
+    tar czf "$staging/package.tgz" --mode=u+rwX,go+rX,go-w \
+        -C "$staging/package" .
     rm -rf "$staging/package"
 
     # INFO with correct arch for this target
@@ -1049,7 +1051,9 @@ build_sve() {
         cp -a "$ARCH_BUILD_DIR/sve_extras/etc/"* "$staging/package/etc/"
     fi
 
-    tar czf "$staging/package.tgz" -C "$staging/package" .
+    # Package Center keeps these modes; do not inherit the build umask
+    tar czf "$staging/package.tgz" --mode=u+rwX,go+rX,go-w \
+        -C "$staging/package" .
     rm -rf "$staging/package"
 
     # INFO with correct arch for this target
