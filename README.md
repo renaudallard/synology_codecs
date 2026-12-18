@@ -204,6 +204,13 @@ Both packages are file-only (`startable="no"`) and become active immediately aft
 
 If the installer cannot write activation files, it will print a one-line `sudo` command to run via SSH.
 
+Builds made before December 2026 took their file modes from the umask of the build machine. Built under a restrictive umask such as 077, the installed files can only be read by the package user, and Video Station asks to install AME. Rebuild and reinstall the package, or fix the installed files:
+
+```sh
+sudo chmod -R u+rwX,go+rX,go-w /var/packages/CodecPack/target/
+sudo chmod -R u+rwX,go+rX,go-w /var/packages/SurveillanceVideoExtension/target/
+```
+
 ## Verify
 
 SSH into the NAS and check that HEVC is available:
